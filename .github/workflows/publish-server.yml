@@ -22,7 +22,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -f Dockerfile.server -t "$IMAGE:latest" -t "$IMAGE:${{ github.sha }}" .
+      # host network: squeeze's resolver cannot resolve names on the runner's default build network
+      - run: docker build --network=host -f Dockerfile.server -t "$IMAGE:latest" -t "$IMAGE:${{ github.sha }}" .
       - name: Smoke test, the app must still be alive after 30s
         run: |
           # openlh-server is PID 1 of the container, so "running" means it did not crash on startup
