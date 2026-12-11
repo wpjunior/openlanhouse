@@ -41,6 +41,11 @@ jobs:
           sleep 30
           docker logs smoke
           test "$(docker inspect -f '{{.State.Running}}' smoke)" = true
+      - name: Client tests
+        if: matrix.app == 'client'
+        run: |
+          docker run --rm -v "$PWD/openlh-client/tests:/tests:ro" "$IMAGE:latest" \
+            sh -c 'Xvfb :2 -screen 0 800x600x24 >/dev/null 2>&1 & sleep 3; DISPLAY=:2 python /tests/test_lock_screen_hide.py'
       - name: Publish
         if: github.event_name != 'pull_request'
         run: |
