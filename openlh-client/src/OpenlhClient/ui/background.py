@@ -205,11 +205,19 @@ class X11LockScreenWindow(gtk.Window):
         gtk.gdk.pointer_ungrab()
         gtk.gdk.keyboard_ungrab()
         
+        # grab_connect_id is a signal handler id, not a glib source id
         if self.grab_connect_id > 0:
-            gobject.source_remove(self.grab_connect_id)
+            if window.handler_is_connected(self.grab_connect_id):
+                window.disconnect(self.grab_connect_id)
             self.grab_connect_id = 0
 
     def grab(self, window, att=0):
+        # Hiding the lock screen breaks the grab, which fires GRAB_BROKEN, and a
+        # retry timer may still be pending: neither may show the login window
+        # again once the desktop is unlocked.
+        if not self.visible:
+            return
+
         window.show()
         self.grabed_window = window
         self.set_left_cursor(window)
@@ -218,8 +226,10 @@ class X11LockScreenWindow(gtk.Window):
         kstatus = self.lock_keyboard(window)
         window.set_keep_above(True)
 
+        # grab_connect_id is a signal handler id, not a glib source id
         if self.grab_connect_id > 0:
-            gobject.source_remove(self.grab_connect_id)
+            if window.handler_is_connected(self.grab_connect_id):
+                window.disconnect(self.grab_connect_id)
             self.grab_connect_id = 0
 
         self.grab_connect_id = window.connect("event", 
