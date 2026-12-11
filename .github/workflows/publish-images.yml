@@ -1,25 +1,28 @@
-# Builds Dockerfile.server on every PR; on master also publishes it to
-# ghcr.io/<owner>/openlh-server so anyone can run the app with one command.
-name: openlh-server image
+# Builds Dockerfile.server and Dockerfile.client on every PR; on master also publishes them to
+# ghcr.io/<owner>/openlh-server and ghcr.io/<owner>/openlh-client so anyone can run the app with one command.
+name: openlh images
 
 on:
   push:
     branches: [master]
-    paths: [Dockerfile.server, openlh-core/**, openlh-server/**, .github/workflows/publish-server.yml]
+    paths: [Dockerfile.*, openlh-core/**, openlh-server/**, openlh-client/**, .github/workflows/publish-images.yml]
   pull_request:
-    paths: [Dockerfile.server, openlh-core/**, openlh-server/**, .github/workflows/publish-server.yml]
+    paths: [Dockerfile.*, openlh-core/**, openlh-server/**, openlh-client/**, .github/workflows/publish-images.yml]
   workflow_dispatch:
 
 permissions:
   contents: read
   packages: write
 
-env:
-  IMAGE: ghcr.io/${{ github.repository_owner }}/openlh-server
-
 jobs:
   image:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [server, client]
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/openlh-${{ matrix.app }}
     steps:
       - uses: actions/checkout@v4
       # Newer Docker seccomp profiles deny a syscall squeeze's resolver needs, so apt cannot
@@ -30,10 +33,10 @@ jobs:
           echo '{"seccomp-profile": "unconfined"}' | sudo tee /etc/docker/daemon.json
           sudo systemctl restart docker
       # classic builder: BuildKit ignores the daemon seccomp default
-      - run: DOCKER_BUILDKIT=0 docker build -f Dockerfile.server -t "$IMAGE:latest" -t "$IMAGE:${{ github.sha }}" .
+      - run: DOCKER_BUILDKIT=0 docker build -f Dockerfile.${{ matrix.app }} -t "$IMAGE:latest" -t "$IMAGE:${{ github.sha }}" .
       - name: Smoke test, the app must still be alive after 30s
         run: |
-          # openlh-server is PID 1 of the container, so "running" means it did not crash on startup
+          # the app is PID 1 of the container, so "running" means it did not crash on startup
           docker run -d --name smoke "$IMAGE:latest"
           sleep 30
           docker logs smoke
