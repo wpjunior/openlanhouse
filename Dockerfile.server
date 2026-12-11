@@ -1,0 +1,43 @@
+# openlh-server in its 2011 habitat: Debian squeeze (python 2.6, pygtk 2.17,
+# sqlalchemy 0.6, gnutls 2.8). Source is built unmodified with its own autotools.
+#
+#   docker build -f Dockerfile.server -t openlh-server .
+#   docker run --rm -p 127.0.0.1:5900:5900 \
+#       -p 4558:4558 -p 4559:4559 -v openlh-server-data:/root openlh-server
+#   open vnc://:openlh@localhost:5900
+# i386 squeeze, pinned by digest: amd64 squeeze binaries segfault at random under qemu on Apple Silicon.
+FROM debian/eol@sha256:4a306675b658d01a453bb89404daa87367f894b6ee62ea8f8980484099ca9bea
+
+RUN apt-get -o Acquire::Check-Valid-Until=false update && \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --force-yes --no-install-recommends \
+        build-essential automake autoconf libtool pkg-config gnome-common intltool \
+        gconf2 libgconf2-dev libglib2.0-dev python-dev python-gtk2-dev libgnutls-dev \
+        python-gtk2 python-gnutls python-sqlalchemy python-notify \
+        xvfb x11vnc openbox && \
+    rm -rf /var/lib/apt/lists/*
+
+# Looks: Shiki-Brave (murrine engine) + gnome-brave icons, the pretty end of GTK2 circa 2010.
+RUN apt-get -o Acquire::Check-Valid-Until=false update && \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --force-yes --no-install-recommends \
+        shiki-brave-theme gnome-brave-icon-theme ttf-dejavu-core && \
+    rm -rf /var/lib/apt/lists/* && \
+    printf '%s\n' 'gtk-theme-name="Shiki-Brave"' 'gtk-icon-theme-name="gnome-brave"' \
+        'gtk-font-name="DejaVu Sans 9"' 'gtk-xft-antialias=1' 'gtk-xft-hinting=1' \
+        'gtk-xft-hintstyle="hintslight"' > /etc/gtk-2.0/gtkrc
+
+COPY openlh-core /src/openlh-core
+COPY openlh-server /src/openlh-server
+RUN cd /src/openlh-core && ./autogen.sh --prefix=/usr && make install && \
+    cd /src/openlh-server && ./autogen.sh --prefix=/usr --disable-schemas-install && make install
+
+# ~/.openlanhouse_developer stops the app from POSTing the LAN name and admin
+# e-mail to openlanhouse.org, a domain the project no longer controls.
+# /root is the volume: config, sqlite db and TLS certs live in /root/.config/OpenlhServer.
+# The .lock removal is because the pid file survives in the volume and pids repeat in containers.
+# links the published image to the repo on GitHub
+LABEL org.opencontainers.image.source=https://github.com/wpjunior/openlanhouse
+EXPOSE 5900 4558 4559
+CMD ["sh", "-c", "touch /root/.openlanhouse_developer; rm -f /root/.config/OpenlhServer/openlh-server.lock /tmp/.X1-lock; \
+    Xvfb :1 -screen 0 1280x800x24 & export DISPLAY=:1; sleep 2; openbox & \
+    x11vnc -quiet -forever -shared -passwd openlh -bg -o /tmp/x11vnc.log; \
+    exec openlh-server --verbose=on"]
