@@ -1,0 +1,37 @@
+# Builds Dockerfile.server on every PR; on master also publishes it to
+# ghcr.io/<owner>/openlh-server so anyone can run the app with one command.
+name: openlh-server image
+
+on:
+  push:
+    branches: [master]
+    paths: [Dockerfile.server, openlh-core/**, openlh-server/**, .github/workflows/publish-server.yml]
+  pull_request:
+    paths: [Dockerfile.server, openlh-core/**, openlh-server/**, .github/workflows/publish-server.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/openlh-server
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f Dockerfile.server -t "$IMAGE:latest" -t "$IMAGE:${{ github.sha }}" .
+      - name: Smoke test, the app must still be alive after 30s
+        run: |
+          # openlh-server is PID 1 of the container, so "running" means it did not crash on startup
+          docker run -d --name smoke "$IMAGE:latest"
+          sleep 30
+          docker logs smoke
+          test "$(docker inspect -f '{{.State.Running}}' smoke)" = true
+      - name: Publish
+        if: github.event_name != 'pull_request'
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push --all-tags "$IMAGE"

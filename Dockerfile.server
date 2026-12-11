@@ -34,6 +34,8 @@ RUN cd /src/openlh-core && ./autogen.sh --prefix=/usr && make install && \
 # e-mail to openlanhouse.org, a domain the project no longer controls.
 # /root is the volume: config, sqlite db and TLS certs live in /root/.config/OpenlhServer.
 # The .lock removal is because the pid file survives in the volume and pids repeat in containers.
+# links the published image to the repo on GitHub
+LABEL org.opencontainers.image.source=https://github.com/wpjunior/openlanhouse
 EXPOSE 5900 4558 4559
 CMD ["sh", "-c", "touch /root/.openlanhouse_developer; rm -f /root/.config/OpenlhServer/openlh-server.lock /tmp/.X1-lock; \
     Xvfb :1 -screen 0 1280x800x24 & export DISPLAY=:1; sleep 2; openbox & \
