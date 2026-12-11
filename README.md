@@ -5,6 +5,13 @@ This project was written when I was a teenager, nowadays many of project depende
 
 ## Try it today
 
+> **Brought back to life with AI.** For years this code was a memory I could only show in the
+> videos below. Making 2011 software run again means digging up a dead operating system, old
+> libraries and a long list of small incompatibilities, which is more free time than I ever had
+> for it. It only happened because of AI: in one evening, working with
+> [Claude Code](https://claude.com/claude-code), the server and the client were running again,
+> packaged in containers and published by CI, with almost no change to the original code.
+
 The code is untouched since 2011 (Python 2, PyGTK, GNOME 2), so it runs inside containers built
 from Debian 6 "squeeze", the system it was written for. Each container has its own virtual
 screen that you open with a VNC viewer. You need [Docker](https://docs.docker.com/get-docker/)
