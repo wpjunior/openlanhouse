@@ -40,6 +40,17 @@ RUN apt-get -o Acquire::Check-Valid-Until=false update && \
     apt-get install -y --force-yes --no-install-recommends $P && \
     rm -rf /var/lib/apt/lists/*
 
+# A minimal GNOME 2.30 for the client to live in: panel (hosts the applet), metacity,
+# notification popups. No gnome-session/settings-daemon, so /etc/gtk-2.0/gtkrc keeps the theme.
+RUN apt-get -o Acquire::Check-Valid-Until=false update && \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --force-yes --no-install-recommends \
+        gnome-panel metacity notification-daemon gnome-icon-theme x11-xserver-utils \
+        shiki-colors-metacity-theme && \
+    rm -rf /var/lib/apt/lists/*
+# window borders to match the GTK theme
+RUN gconftool-2 --direct --config-source xml:readwrite:/etc/gconf/gconf.xml.defaults \
+        --type string --set /apps/metacity/general/theme Shiki-Colors-Metacity
+
 COPY openlh-core /src/openlh-core
 COPY openlh-client /src/openlh-client
 RUN cd /src/openlh-core && ./autogen.sh --prefix=/usr && make install && \
@@ -51,6 +62,7 @@ LABEL org.opencontainers.image.source=https://github.com/wpjunior/openlanhouse
 # The .lock removal is because the pid file survives in the volume and pids repeat in containers.
 EXPOSE 5900
 CMD ["sh", "-c", "rm -f /root/.config/OpenlhClient/openlh-client.lock /tmp/.X1-lock; \
-    Xvfb :1 -screen 0 1280x800x24 & export DISPLAY=:1; sleep 2; openbox & \
+    Xvfb :1 -screen 0 1280x800x24 & export DISPLAY=:1; sleep 2; \
     x11vnc -quiet -forever -shared -passwd openlh -bg -o /tmp/x11vnc.log; \
-    exec dbus-launch --exit-with-session openlh-client --verbose"]
+    exec dbus-launch --exit-with-session sh -c 'xsetroot -solid \"#2e3436\"; metacity & gnome-panel & \
+    /usr/lib/notification-daemon/notification-daemon & exec openlh-client --verbose'"]
