@@ -23,8 +23,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # Newer Docker seccomp profiles deny a syscall squeeze's resolver needs, so apt cannot
-      # resolve names. Only the classic builder accepts --security-opt, hence DOCKER_BUILDKIT=0.
-      - run: DOCKER_BUILDKIT=0 docker build --security-opt seccomp=unconfined -f Dockerfile.server -t "$IMAGE:latest" -t "$IMAGE:${{ github.sha }}" .
+      # resolve names during the build. `docker build` has no per-build seccomp switch on
+      # Linux, so the throwaway runner's daemon default is set to unconfined instead.
+      - name: Disable the default seccomp profile on this runner
+        run: |
+          f=/etc/docker/daemon.json
+          sudo sh -c "jq '. + {\"seccomp-profile\": \"unconfined\"}' $f > $f.new && mv $f.new $f"
+          sudo systemctl restart docker
+      - run: docker build -f Dockerfile.server -t "$IMAGE:latest" -t "$IMAGE:${{ github.sha }}" .
       - name: Smoke test, the app must still be alive after 30s
         run: |
           # openlh-server is PID 1 of the container, so "running" means it did not crash on startup
