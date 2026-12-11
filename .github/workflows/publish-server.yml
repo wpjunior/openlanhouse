@@ -27,8 +27,7 @@ jobs:
       # Linux, so the throwaway runner's daemon default is set to unconfined instead.
       - name: Disable the default seccomp profile on this runner
         run: |
-          f=/etc/docker/daemon.json
-          sudo sh -c "jq '. + {\"seccomp-profile\": \"unconfined\"}' $f > $f.new && mv $f.new $f"
+          echo '{"seccomp-profile": "unconfined"}' | sudo tee /etc/docker/daemon.json
           sudo systemctl restart docker
       - run: docker build -f Dockerfile.server -t "$IMAGE:latest" -t "$IMAGE:${{ github.sha }}" .
       - name: Smoke test, the app must still be alive after 30s
