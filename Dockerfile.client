@@ -1,0 +1,56 @@
+# openlh-client in its 2011 habitat, built unmodified. See Dockerfile.server for the why.
+#
+#   docker network create openlh
+#   docker run -d --rm --name openlh-server --network openlh -p 127.0.0.1:5900:5900 \
+#       -v openlh-server-data:/root ghcr.io/wpjunior/openlh-server
+#   docker run -d --rm --name openlh-client --network openlh -p 127.0.0.1:5901:5900 \
+#       -v openlh-client-data:/root ghcr.io/wpjunior/openlh-client
+#   open vnc://:openlh@localhost:5900   # server
+#   open vnc://:openlh@localhost:5901   # client, point it at host "openlh-server"
+#
+# The two RUN layers below are kept byte-identical to Dockerfile.server so the build cache is shared.
+# i386 squeeze, pinned by digest: amd64 squeeze binaries segfault at random under qemu on Apple Silicon.
+FROM debian/eol@sha256:4a306675b658d01a453bb89404daa87367f894b6ee62ea8f8980484099ca9bea
+
+RUN apt-get -o Acquire::Check-Valid-Until=false update && \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --force-yes --no-install-recommends \
+        build-essential automake autoconf libtool pkg-config gnome-common intltool \
+        gconf2 libgconf2-dev libglib2.0-dev python-dev python-gtk2-dev libgnutls-dev \
+        python-gtk2 python-gnutls python-sqlalchemy python-notify \
+        xvfb x11vnc openbox && \
+    rm -rf /var/lib/apt/lists/*
+
+# Looks: Shiki-Brave (murrine engine) + gnome-brave icons, the pretty end of GTK2 circa 2010.
+RUN apt-get -o Acquire::Check-Valid-Until=false update && \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --force-yes --no-install-recommends \
+        shiki-brave-theme gnome-brave-icon-theme ttf-dejavu-core && \
+    rm -rf /var/lib/apt/lists/* && \
+    printf '%s\n' 'gtk-theme-name="Shiki-Brave"' 'gtk-icon-theme-name="gnome-brave"' \
+        'gtk-font-name="DejaVu Sans 9"' 'gtk-xft-antialias=1' 'gtk-xft-hinting=1' \
+        'gtk-xft-hintstyle="hintslight"' > /etc/gtk-2.0/gtkrc
+
+# Client extras: the GNOME panel applet (configure requires it) and the D-Bus service it talks to.
+# The applet's dev package drags in udev, whose postinst writes to /sys and starts udevd,
+# neither possible in a container: make its own "can I start?" check say no, then finish configuring.
+RUN apt-get -o Acquire::Check-Valid-Until=false update && \
+    P="libpanel-applet2-dev libdbus-glib-1-dev python-dbus dbus-x11" && \
+    export DEBIAN_FRONTEND=noninteractive && \
+    (apt-get install -y --force-yes --no-install-recommends $P || true) && \
+    sed -i '/^can_start_udevd() {/a return 1' /var/lib/dpkg/info/udev.postinst && dpkg --configure -a && \
+    apt-get install -y --force-yes --no-install-recommends $P && \
+    rm -rf /var/lib/apt/lists/*
+
+COPY openlh-core /src/openlh-core
+COPY openlh-client /src/openlh-client
+RUN cd /src/openlh-core && ./autogen.sh --prefix=/usr && make install && \
+    cd /src/openlh-client && ./autogen.sh --prefix=/usr --disable-schemas-install && make install
+
+# links the published image to the repo on GitHub
+LABEL org.opencontainers.image.source=https://github.com/wpjunior/openlanhouse
+# /root is the volume: config and TLS certs live in /root/.config/OpenlhClient.
+# The .lock removal is because the pid file survives in the volume and pids repeat in containers.
+EXPOSE 5900
+CMD ["sh", "-c", "rm -f /root/.config/OpenlhClient/openlh-client.lock /tmp/.X1-lock; \
+    Xvfb :1 -screen 0 1280x800x24 & export DISPLAY=:1; sleep 2; openbox & \
+    x11vnc -quiet -forever -shared -passwd openlh -bg -o /tmp/x11vnc.log; \
+    exec dbus-launch --exit-with-session openlh-client --verbose"]
