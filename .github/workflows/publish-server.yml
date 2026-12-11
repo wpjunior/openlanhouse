@@ -22,6 +22,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: DEBUG dns
+        run: |
+          B=debian/eol@sha256:4a306675b658d01a453bb89404daa87367f894b6ee62ea8f8980484099ca9bea
+          T='cat /etc/resolv.conf | grep -v "^#"; getent hosts archive.debian.org; echo "getent=$?"'
+          uname -r; cat /etc/resolv.conf | grep -v "^#"
+          for o in "" "--security-opt seccomp=unconfined" "--network host" "--dns 8.8.8.8" "--privileged"; do
+            echo "=== opts: $o"; docker run --rm $o $B sh -c "$T" || true
+          done
       # host network: squeeze's resolver cannot resolve names on the runner's default build network
       - run: docker build --network=host -f Dockerfile.server -t "$IMAGE:latest" -t "$IMAGE:${{ github.sha }}" .
       - name: Smoke test, the app must still be alive after 30s
